@@ -239,10 +239,26 @@ const isFree=d=>d.category==="free"||d.price===0||/^free/i.test(d.priceText||"")
 const pctOff=d=>(typeof d.price==="number"&&typeof d.was==="number"&&d.was>0)?Math.round((1-d.price/d.was)*100):(d.pctOff||0);
 function ago(iso){if(!iso)return"";const h=(Date.now()-new Date(iso).getTime())/36e5;if(h<1)return"just now";if(h<24)return Math.round(h)+"h ago";return Math.round(h/24)+"d ago"}
 /* Where a tap goes: the deal's own page; a bare store homepage falls back to the article that explains the deal. */
+/* Affiliate setup lives in config.json (edit it on GitHub, no code needed). */
+let CFG={amazonTag:"",sovrnKey:"",skimlinksId:"",newsletterUrl:"",checkUrl:""};
+const NOT_STORES=/(^|\.)(thefreebieguy|hip2save|southernsavers|krogerkrazy|iheartkroger|moneysavingmom|passionatepennypincher|freestufffinder|thekrazycouponlady|slickdeals|bensbargains|dealnews|eatdrinkdeals|sporked|news\.google|google)\./i;
+function affiliate(u){
+  if(!u)return u;
+  let p;try{p=new URL(u)}catch(e){return u}
+  const h=p.hostname.replace(/^www\./,"");
+  if(/(^|\.)amazon\.com$/.test(h)){                       /* Amazon: add your Associates tag */
+    if(CFG.amazonTag){p.searchParams.set("tag",CFG.amazonTag);return p.toString()}
+    return u;
+  }
+  if(/^(amzn\.to|a\.co)$/.test(h)||NOT_STORES.test(h+"."))return u;  /* deal blogs & short links: leave alone */
+  if(CFG.sovrnKey)return "https://redirect.viglink.com?key="+encodeURIComponent(CFG.sovrnKey)+"&u="+encodeURIComponent(u);
+  if(CFG.skimlinksId)return "https://go.skimresources.com?id="+encodeURIComponent(CFG.skimlinksId)+"&xs=1&url="+encodeURIComponent(u);
+  return u;
+}
 function dealLink(d){
   let u=d.url||"";
   try{const p=new URL(u);if((p.pathname==="/"||p.pathname==="")&&!p.search&&d.source)u=d.source}catch(e){u=d.source||""}
-  return u;
+  return affiliate(u);
 }
 function base(){
   if(state.tab==="got")return state.deals.filter(d=>state.got.has(d.id));
@@ -278,7 +294,7 @@ function card(d){
   const ends=dl===null?(d.verifiedAt?`Checked ${esc(ago(d.verifiedAt))}`:""):dl<0?"Ended":dl===0?`<span class="soon">Ends today</span>`:dl===1?`<span class="soon">Ends tomorrow</span>`:dl<=7?`Ends in ${dl} days`:`Ends ${esc(new Date(d.expires+"T12:00").toLocaleDateString([], {month:"short",day:"numeric"}))}`;
   const steps=(d.steps||[]).map(s=>`<li>${esc(s)}</li>`).join("")+(d.note?`<li>${esc(d.note)}</li>`:"")+(d.source?`<li class="src">Found on <a href="${esc(d.source)}" target="_blank" rel="noopener">${esc(d.sourceName||"source")}</a></li>`:"");
   const priceNow=d.priceText||money(d.price);
-  const tag=link?"a":"div", attrs=link?`href="${esc(link)}" target="_blank" rel="noopener"`:"";
+  const tag=link?"a":"div", attrs=link?`href="${esc(link)}" target="_blank" rel="sponsored noopener"`:"";
   return `<article class="deal ${isNew(d)?"isnew":""}">
     <${tag} class="go" ${attrs}>
       <div class="pic">${pic(d)}</div>
@@ -292,7 +308,7 @@ function card(d){
     <div class="actions">
       ${steps?`<button class="act how" data-how="${esc(d.id)}" aria-expanded="${!!d.combo}">${d.combo?"How to stack it":"How to get it"}</button>`:""}
       <button class="act save" data-got="${esc(d.id)}" aria-pressed="${got}">${got?"♥ Saved":"♡ Save"}</button>
-      ${link?`<a class="act open" href="${esc(link)}" target="_blank" rel="noopener">Get deal ›</a>`:""}
+      ${link?`<a class="act open" href="${esc(link)}" target="_blank" rel="sponsored noopener">Get deal ›</a>`:""}
     </div>
     ${steps?`<ol class="steps" id="how-${esc(d.id)}" ${d.combo?"":"hidden"}>${steps}</ol>`:""}
   </article>`;
@@ -300,7 +316,7 @@ function card(d){
 function mealCard(d){
   const byId=Object.fromEntries(state.deals.map(x=>[x.id,x]));
   const ing=(d.ingredients||[]).map(i=>{const deal=i.dealId&&byId[i.dealId];const link=deal&&dealLink(deal);
-    return `<li><span>${esc(i.item)}${link?`<a class="sale" href="${esc(link)}" target="_blank" rel="noopener">SALE</a>`:""}${i.est?`<span class="est">est.</span>`:""}</span><span class="c">$${Number(i.cost).toFixed(2)}</span></li>`}).join("");
+    return `<li><span>${esc(i.item)}${link?`<a class="sale" href="${esc(link)}" target="_blank" rel="sponsored noopener">SALE</a>`:""}${i.est?`<span class="est">est.</span>`:""}</span><span class="c">$${Number(i.cost).toFixed(2)}</span></li>`}).join("");
   const steps=(d.steps||[]).map(s=>`<li>${esc(s)}</li>`).join("");
   const got=state.got.has(d.id);
   return `<article class="meal">
@@ -313,7 +329,7 @@ function mealCard(d){
     <div class="mbody" id="how-${esc(d.id)}" hidden><h4>You’ll need</h4><ul class="ing">${ing}</ul><h4>How to make it</h4><ol class="msteps">${steps}</ol>${d.note?`<p class="mnote">${esc(d.note)}</p>`:""}</div>
   </article>`;
 }
-const NEWSLETTER_URL=""; /* paste the Beehiiv sign-up link here to turn on the Thursday email box */
+
 function extras(){
   const el=$("extras");
   const show=state.tab==="all"&&state.cat==="all"&&!state.q;
@@ -321,9 +337,9 @@ function extras(){
   const local=state.deals.filter(d=>live(d)&&d.local&&d.category!=="meals").sort((a,b)=>(b.addedAt||"").localeCompare(a.addedAt||"")).slice(0,10);
   const meals=state.deals.filter(d=>live(d)&&d.category==="meals").sort((a,b)=>(a.price??99)-(b.price??99));
   let h="";
-  if(local.length)h+=`<section class="strip"><div class="striphead"><h3>📍 This week in Knoxville</h3><button data-jump="local">See all ›</button></div><div class="striprow">${local.map(d=>{const l=dealLink(d);return `<a class="mini" ${l?`href="${esc(l)}" target="_blank" rel="noopener"`:""}><small>${esc(d.store)}${d.area?" · "+esc(d.area):""}</small><b>${esc(d.title)}</b><span class="mp">${esc(d.priceText||money(d.price))}</span></a>`}).join("")}</div></section>`;
+  if(local.length)h+=`<section class="strip"><div class="striphead"><h3>📍 This week in Knoxville</h3><button data-jump="local">See all ›</button></div><div class="striprow">${local.map(d=>{const l=dealLink(d);return `<a class="mini" ${l?`href="${esc(l)}" target="_blank" rel="sponsored noopener"`:""}><small>${esc(d.store)}${d.area?" · "+esc(d.area):""}</small><b>${esc(d.title)}</b><span class="mp">${esc(d.priceText||money(d.price))}</span></a>`}).join("")}</div></section>`;
   if(meals.length){const m=meals[0];h+=`<button class="mealteaser" data-jump="meals"><span style="font-size:26px">${esc(m.emoji||"🍽️")}</span><span>Cheapest dinner this week: <b>${esc(m.title)}</b> for $${Number(m.price).toFixed(2)} a plate. See all ${meals.length} meals ›</span></button>`}
-  if(NEWSLETTER_URL)h+=`<div class="signup"><b>Get the Thursday email</b><span>Top 5 Knoxville deals and 3 cheap dinners, once a week. No spam.</span><a href="${esc(NEWSLETTER_URL)}" target="_blank" rel="noopener">Sign up free</a></div>`;
+  if(CFG.newsletterUrl)h+=`<div class="signup"><b>Get the Thursday email</b><span>Top 5 Knoxville deals and 3 cheap dinners, once a week. No spam.</span><a href="${esc(CFG.newsletterUrl)}" target="_blank" rel="noopener">Sign up free</a></div>`;
   el.innerHTML=h;
 }
 function sortList(l){
@@ -376,12 +392,10 @@ function closeSheet(){$("scrim").hidden=true;$("sheet").hidden=true}
 $("scrim").addEventListener("click",closeSheet);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeSheet()});
 function ckMsg(){const t=$("ckText").value.trim(),u=$("ckUrl").value.trim();return t?`Check this deal for Lowkey Luxe: ${t}${u?" "+u:""}`:""}
-const CHECK_URL=""; /* optional: an Instagram DM or form link where people can send deals to check */
-if(CHECK_URL)$("ckSend").textContent="Send it to us";
 $("ckSend").addEventListener("click",e=>{
   const t=$("ckText").value.trim(),u=$("ckUrl").value.trim();
   if(!t&&!u){e.preventDefault();$("ckText").focus();return toast("Type the deal first")}
-  if(CHECK_URL){e.currentTarget.href=CHECK_URL;navigator.clipboard?.writeText(ckMsg()).catch(()=>{});toast("Copied, paste it in the message");return}
+  if(CFG.checkUrl){e.currentTarget.href=CFG.checkUrl;navigator.clipboard?.writeText(ckMsg()).catch(()=>{});toast("Copied, paste it in the message");return}
   /* already in the app? */
   const words=(t||u).toLowerCase().split(/\W+/).filter(w=>w.length>3);
   const hit=state.deals.find(d=>d.status!=="dead"&&d.category!=="meals"&&words.length&&words.filter(w=>(d.title+" "+d.store).toLowerCase().includes(w)).length>=Math.min(3,words.length));
@@ -403,9 +417,16 @@ $("ckCopy").addEventListener("click",async()=>{const m=ckMsg();if(!m)return toas
 let lastLoad=0;
 /* Deals come from deals.json, refreshed every 6 hours by the free GitHub robot. */
 function fromFile(){return fetch("deals.json?ts="+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("load failed");return r.json()})}
+let cfgLoaded=null;
+function loadConfig(){
+  return cfgLoaded||(cfgLoaded=fetch("config.json?ts="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{
+    for(const k of Object.keys(CFG))if(typeof c[k]==="string")CFG[k]=c[k].trim();
+    if(CFG.checkUrl)$("ckSend").textContent="Send it to us";
+  }));
+}
 function loadDeals(){
   lastLoad=Date.now();
-  return fromFile().then(j=>{
+  return Promise.all([fromFile(),loadConfig()]).then(([j])=>{
     state.deals=j.deals||[];
     $("lastScan").textContent=j.lastScan?"Updated "+new Date(j.lastScan).toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"}):"Updated recently";
     render();
