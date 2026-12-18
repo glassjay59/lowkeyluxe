@@ -1,0 +1,37 @@
+name: Weekly budget meals
+on:
+  schedule:
+    - cron: "23 13 * * 3"   # Wednesdays, about 9am Eastern
+  workflow_dispatch:
+permissions:
+  contents: write
+  models: read
+  pages: write
+concurrency:
+  group: data
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Write this week's meals
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/meals.mjs
+      - name: Save
+        run: |
+          git config user.name "lowkey-luxe-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deals.json
+          git diff --cached --quiet && echo "No changes" && exit 0
+          git commit -m "Meals refresh $(date -u +%Y-%m-%dT%H:%MZ)"
+          git pull --rebase --autostash
+          git push
+          curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${{ github.repository }}/pages/builds" || true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
