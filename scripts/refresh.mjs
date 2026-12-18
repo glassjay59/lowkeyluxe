@@ -68,7 +68,7 @@ function parse(xml, sourceName) {
     const links = [];
     for (const m of decode(html).matchAll(/<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
       const u = m[1];
-      if (!/^https?:\/\//.test(u) || SOCIAL.test(u) || domainOf(u) === home) continue;
+      if (!/^https?:\/\//.test(u) || SOCIAL.test(u) || domainOf(u) === home || /tryprimefree|amazonprime|gp\/prime|\/signup|apps\.apple|play\.google/i.test(u)) continue;
       const c = cleanUrl(u); if (c && !links.some(x => x.url === c)) links.push({ url: c, text: strip(m[2]).slice(0, 50) });
       if (links.length >= 6) break;
     }
@@ -135,7 +135,7 @@ function byRules(i) {
   const hay = t + " " + i.text;
   const cat = free ? "free" : (KW.find(([c, r]) => c !== "free" && r.test(hay)) || ["everyday"])[0];
   const st = STORES.find(([n]) => new RegExp("\\b" + n.replace(/[.*+?^${}()|[\]\\']/g, ".?") + "", "i").test(t)) || STORES.find(([, d]) => i.links.some(l => domainOf(l.url).endsWith(d)));
-  const link = (st && i.links.find(l => domainOf(l.url).endsWith(st[1]) && !isBareHome(l.url))) || i.links.find(l => !isBareHome(l.url) && !/bit\.ly|amzn\.to|go\.|click|redirect/.test(l.url));
+  const link = (st && i.links.find(l => domainOf(l.url).endsWith(st[1]) && !isBareHome(l.url))) || i.links.find(l => !isBareHome(l.url));
   const knox = /knoxville|east tennessee|pigeon forge|gatlinburg|sevierville|farragut|maryville|oak ridge/i.test(hay);
   return { store: st ? st[0] : (link ? domainOf(link.url).split(".")[0].replace(/^./, c => c.toUpperCase()) : i.sourceName), storeDomain: st ? st[1] : (link ? domainOf(link.url) : ""),
     category: knox && cat === "everyday" ? "fun" : cat, title: t.slice(0, 80), price: free ? 0 : +m[1], priceText: free ? "FREE" : `$${m[1]}`, expires: "",
@@ -185,6 +185,59 @@ for (let b = 0; b < todo.length; b += BATCH) {
   if (hasAI() && b + BATCH < todo.length) await sleep(5000);
 }
 for (const i of todo) seen.add(i.link);
+
+// ---------- unwrap other sites' affiliate/short links so the app links straight to the store ----------
+// (the app then adds Lowkey Luxe's own affiliate codes from config.json)
+const WRAPPED = /(^|\.)(amzn\.to|a\.co|bit\.ly|tinyurl\.com|howl\.me|shop-links\.co|fave\.co|brandcycle\.shop|go\.skimresources\.com|redirect\.viglink\.com|go\.redirectingat\.com|linksynergy\.com|sjv\.io|anrdoezrs\.net|dpbolvw\.net|jdoqocy\.com|tkqlhce\.com|kqzyfj\.com|pjtra\.com|pntra\.com|pjatr\.com|avantlink\.com|shareasale\.com|prf\.hn|ojrq\.net|evyy\.net|ztk5\.net|9nl\.me|narrativ\.com|bam-x\.com|rstyle\.me|liketk\.it|shopstyle\.it|goto\.walmart\.com|goto\.target\.com|georiot\.com|hip2\.co|magik\.ly|go\.magik\.ly|lpages\.co|joinhoney\.com|tidd\.ly|clkmg\.com|mavely\.app|mavelylife\.com|lvnta\.com|shopmy\.us|stylinks\.com|linkby\.com)$/i;
+const BAD_END = /(tryprimefree|amazonprime|\/gp\/prime|\/blocked\b|\/signin|\/login|captcha)/i;
+async function unwrap(u) {
+  try {
+    const x = new URL(u), host = x.hostname.replace(/^www\./, "");
+    if (!WRAPPED.test(host) && !/^\/(click|redirect|out|go)\b/i.test(x.pathname)) return u;
+    const r = await fetch(u, { redirect: "follow", headers: { "User-Agent": UA }, signal: AbortSignal.timeout(10000) });
+    const fin = cleanUrl(r.url);
+    if (!fin || isBareHome(fin) || WRAPPED.test(domainOf(fin)) || BAD_END.test(fin)) return u;
+    return fin;
+  } catch { return u; }
+}
+// For deals that still point at a blog post, open the post and grab its "buy" link to the store.
+const STORE_HOSTS = /(^|\.)(amazon\.com|target\.com|walmart\.com|kroger\.com|aldi\.us|foodcity\.com|costco\.com|samsclub\.com|bestbuy\.com|ulta\.com|sephora\.com|bathandbodyworks\.com|kohls\.com|oldnavy\.gap\.com|gap\.com|nike\.com|adidas\.com|homedepot\.com|lowes\.com|walgreens\.com|cvs\.com|dollargeneral\.com|macys\.com|jcpenney\.com|dickssportinggoods\.com|footlocker\.com|woot\.com|ebay\.com|newegg\.com|groupon\.com|ulta\.com|sallybeauty\.com|kohls\.com|nordstromrack\.com|hm\.com|zappos\.com|crocs\.com|underarmour\.com|lego\.com|wayfair\.com|qvc\.com|hsn\.com|chewy\.com|petsmart\.com|michaels\.com|hobbylobby\.com|joann\.com|staples\.com|officedepot\.com|dell\.com|lenovo\.com|hp\.com|samsung\.com|gamestop\.com|bjs\.com|meijer\.com|publix\.com|harristeeter\.com|starbucks\.com|mcdonalds\.com|dunkindonuts\.com|tacobell\.com|wendys\.com|chick-fil-a\.com|krispykreme\.com|regmovies\.com|amctheatres\.com|fandango\.com|ticketmaster\.com)$/i;
+async function buyLink(article) {
+  try {
+    const r = await fetch(article, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(12000) });
+    if (!r.ok) return "";
+    const html = await r.text();
+    const main = html.slice(Math.max(0, html.search(/<article|entry-content|post-content/i)));
+    for (const m of main.matchAll(/<a[^>]+href="(https?:\/\/[^"]+)"/gi)) {
+      const h = domainOf(decode(m[1]));
+      if (/^(apps|itunes|play)\./.test(h) || /\/(gp\/prime|amazonprime|signup|login|app)\b/i.test(m[1])) continue;
+      if (STORE_HOSTS.test(h) || WRAPPED.test(h)) {
+        const u = await unwrap(cleanUrl(decode(m[1])));
+        if (u && STORE_HOSTS.test(domainOf(u)) && !isBareHome(u) && !BAD_END.test(u)) return u;
+      }
+    }
+  } catch {}
+  return "";
+}
+let unwrapped = 0, direct = 0;
+for (let k = 0; k < added.length; k += 6) {
+  await Promise.all(added.slice(k, k + 6).map(async d => {
+    if (d.url === d.source) {
+      const u = await buyLink(d.source);
+      if (u) { d.url = u; d.storeDomain = domainOf(u); direct++; }
+      return;
+    }
+    const u = await unwrap(d.url);
+    if (u !== d.url) { d.url = u; d.storeDomain = domainOf(u) || d.storeDomain; unwrapped++; }
+  }));
+}
+for (const d of added) {
+  const st = STORES.find(([, dom]) => domainOf(d.url).endsWith(dom));
+  if (st && d.store !== st[0] && !new RegExp(st[0].replace(/[^a-z]/gi, '.?'), 'i').test(d.title) === false) d.store = st[0];
+  else if (st && /^(brandcycle|lvnta|slickdeals|dealnews|hip2save|amzn|bit)/i.test(d.store)) d.store = st[0];
+  else if (!st && /^(brandcycle|lvnta|magik|amzn|bit|howl|shopmy)/i.test(d.store) && d.url !== d.source) d.store = domainOf(d.url).split('.')[0].replace(/^./, c => c.toUpperCase());
+}
+console.log(`Store links: ${direct} found inside posts, ${unwrapped} short/affiliate links unwrapped`);
 
 // ---------- retire old deals ----------
 const t = today(), cutoff = today(-3);

@@ -54,7 +54,7 @@ export async function ai(system, user, { maxTokens = 3500 } = {}) {
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Remove tracking and affiliate junk so links go straight to the store.
-const JUNK = /^(utm_|aff|affid|affiliate|tag$|ascsubtag|irclickid|irgwc|clickid|subid|sub_id|cjevent|cjdata|ranmid|ranEAID|ranSiteID|siteID|u1$|sharedid|ref$|ref_|linkCode|linkId|camp|creative|psc|th$|mcid|cid$|gclid|fbclid|dclid|wt\.mc_id)/i;
+const JUNK = /^(lv$|aa_|channelId|plpRedirect|cm_mmc|cm_|language$|gaOptInStatus|_encoding|smid|pd_rd_|pf_rd_|content-id|utm_|aff|affid|affiliate|tag$|ascsubtag|irclickid|irgwc|clickid|subid|sub_id|cjevent|cjdata|ranmid|ranEAID|ranSiteID|siteID|u1$|sharedid|ref$|ref_|linkCode|linkId|camp|creative|psc|th$|mcid|cid$|gclid|fbclid|dclid|wt\.mc_id)/i;
 export function cleanUrl(u) {
   try {
     const url = new URL(u);
