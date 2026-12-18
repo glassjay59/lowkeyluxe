@@ -19,7 +19,7 @@
 /* Layout: phone-app shell — sticky charcoal app bar + scrolling category chips, a feed of tappable deal rows, fixed bottom tab bar, bottom-sheet checker. Charcoal + hot pink, one look in every theme. */
 :root{
   --bg:#F5F3F6; --surface:#FFFFFF; --ink:#1C1820; --muted:#6E6475; --line:#E6E1EA;
-  --accent:#E0337F; --accent-2:#FF4FA0; --accent-ink:#FFFFFF; --accent-soft:#FFE3F0; --field:#F9F7FA; --char:#1C1820; --char-2:#2D2633;
+  --accent:#D4006F; --accent-2:#FF1F8E; --accent-ink:#FFFFFF; --accent-soft:#FFE0EF; --field:#F9F7FA; --char:#1C1820; --char-2:#2D2633;
   --ok:#C2186B; --bad:#C0164F; --bad-soft:#FFDDE8;
   --f-display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
   --f-body:"Figtree",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -210,12 +210,12 @@ textarea{min-height:90px;resize:vertical}
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
   <div class="grab"></div>
   <h3 id="sheetTitle">Is this deal real?</h3>
-  <p>Saw a deal on TikTok, Facebook or in a group chat that looks too good to be true? Send it over. It gets checked against the store and the deal sites on the next scan, and real ones land in the app.</p>
+  <p>Saw a deal on TikTok, Facebook or in a group chat that looks too good to be true? Type it in. We’ll look for it in the app first, then you can search the store and deal sites in one tap.</p>
   <label for="ckText">The deal</label>
   <textarea id="ckText" placeholder="e.g. Kroger: buy 5 Cheerios in the Mega Sale + $1/2 digital coupon = $1.49 each?"></textarea>
   <label for="ckUrl">Link (optional)</label>
   <input type="url" id="ckUrl" placeholder="https://">
-  <div class="btnrow"><a class="btn primary" id="ckSend" href="#">Text it to Jay</a><button class="btn" id="ckCopy" type="button">Copy</button></div>
+  <div class="btnrow"><a class="btn primary" id="ckSend" href="#" target="_blank" rel="noopener">Check it</a><button class="btn" id="ckCopy" type="button">Copy</button></div>
 </div>
 <div class="toast" id="toast" hidden></div>
 
@@ -376,7 +376,18 @@ function closeSheet(){$("scrim").hidden=true;$("sheet").hidden=true}
 $("scrim").addEventListener("click",closeSheet);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeSheet()});
 function ckMsg(){const t=$("ckText").value.trim(),u=$("ckUrl").value.trim();return t?`Check this deal for Lowkey Luxe: ${t}${u?" "+u:""}`:""}
-$("ckSend").addEventListener("click",e=>{const m=ckMsg();if(!m){e.preventDefault();$("ckText").focus();return toast("Type the deal first")}e.currentTarget.href="sms:?&body="+encodeURIComponent(m)});
+const CHECK_URL=""; /* optional: an Instagram DM or form link where people can send deals to check */
+if(CHECK_URL)$("ckSend").textContent="Send it to us";
+$("ckSend").addEventListener("click",e=>{
+  const t=$("ckText").value.trim(),u=$("ckUrl").value.trim();
+  if(!t&&!u){e.preventDefault();$("ckText").focus();return toast("Type the deal first")}
+  if(CHECK_URL){e.currentTarget.href=CHECK_URL;navigator.clipboard?.writeText(ckMsg()).catch(()=>{});toast("Copied, paste it in the message");return}
+  /* already in the app? */
+  const words=(t||u).toLowerCase().split(/\W+/).filter(w=>w.length>3);
+  const hit=state.deals.find(d=>d.status!=="dead"&&d.category!=="meals"&&words.length&&words.filter(w=>(d.title+" "+d.store).toLowerCase().includes(w)).length>=Math.min(3,words.length));
+  if(hit){e.preventDefault();closeSheet();const at=document.querySelector('.tab[data-tab="all"]');if(at&&state.tab!=="all")at.click();state.cat="all";state.q=hit.title;$("q").value=hit.title;render(true);return toast("It’s real: it’s already in the app")}
+  e.currentTarget.href="https://www.google.com/search?q="+encodeURIComponent((t||u)+" deal");
+});
 $("ckCopy").addEventListener("click",async()=>{const m=ckMsg();if(!m)return toast("Type the deal first");try{await navigator.clipboard.writeText(m);toast("Copied")}catch(e){$("ckText").select();toast("Press copy on your keyboard")}});
 
 /* Home Screen hint: only in a browser tab, not once installed. */
@@ -390,24 +401,11 @@ $("ckCopy").addEventListener("click",async()=>{const m=ckMsg();if(!m)return toas
 })();
 
 let lastLoad=0;
-/* Deals live in Supabase (public read-only); the scan updates it automatically. deals.json is only a fallback. */
-const SB="https://mrgrupnicyicmxjwwmkc.supabase.co/rest/v1/",SBH={apikey:"sb_publishable_NjU9_afFMsTwqnzXipWVLQ_fauW5pvf"};
-async function fromSupabase(){
-  const out=[];
-  for(let off=0;off<5000;off+=1000){
-    const r=await fetch(`${SB}ll_deals?select=data&order=added_at.desc.nullslast&limit=1000&offset=${off}`,{headers:SBH,cache:"no-store"});
-    if(!r.ok)throw new Error("sb");
-    const rows=await r.json();out.push(...rows.map(x=>x.data));
-    if(rows.length<1000)break;
-  }
-  if(!out.length)throw new Error("empty");
-  let meta={};try{const m=await fetch(`${SB}ll_meta?id=eq.scan&select=last_scan,summary`,{headers:SBH,cache:"no-store"});const a=await m.json();if(a[0])meta={lastScan:a[0].last_scan,summary:a[0].summary}}catch(e){}
-  return {deals:out,...meta};
-}
+/* Deals come from deals.json, refreshed every 6 hours by the free GitHub robot. */
 function fromFile(){return fetch("deals.json?ts="+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("load failed");return r.json()})}
 function loadDeals(){
   lastLoad=Date.now();
-  return fromSupabase().catch(fromFile).then(j=>{
+  return fromFile().then(j=>{
     state.deals=j.deals||[];
     $("lastScan").textContent=j.lastScan?"Updated "+new Date(j.lastScan).toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"}):"Updated recently";
     render();
