@@ -87,6 +87,22 @@ select{font:inherit;font-size:13px;font-weight:700;border:1px solid var(--line);
 .p-new{background:var(--accent);color:#fff}
 .p-local{background:var(--accent-soft);color:var(--ok)}
 .p-stack{background:var(--char);color:#fff}
+.p-ok{background:#E8F7EF;color:#137A4B}
+.strip{margin:6px 0 4px}
+.striphead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.striphead h3{margin:0;font-size:17px;font-family:var(--f-display)}
+.striphead button{color:var(--accent);font-weight:700;font-size:13px}
+.striprow{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.striprow::-webkit-scrollbar{display:none}
+.mini{flex:none;width:200px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px;display:grid;gap:4px}
+.mini b{font-size:13.5px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mini .mp{font-family:var(--f-mono);color:var(--accent);font-size:15px}
+.mini small{color:var(--muted);font-size:11.5px}
+.mealteaser{display:flex;gap:10px;align-items:center;background:var(--char);color:#fff;border-radius:14px;padding:12px 14px;margin:8px 0 2px;width:100%;text-align:left}
+.mealteaser b{color:var(--accent-2)}
+.signup{background:var(--surface);border:1px dashed var(--accent-2);border-radius:16px;padding:14px;display:grid;gap:8px;grid-column:1/-1}
+.signup a{justify-self:start;background:var(--accent);color:#fff;font-weight:800;padding:8px 14px;border-radius:99px;font-size:14px}
+.disclose{color:var(--muted);font-size:11.5px;text-align:center;padding:18px 8px 4px}
 .p-free{background:#fff;color:var(--accent);border:1px solid var(--accent)}
 .title{font-weight:700;font-size:15px;line-height:1.25;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .price{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;font-family:var(--f-mono)}
@@ -105,6 +121,26 @@ select{font:inherit;font-size:13px;font-weight:700;border:1px solid var(--line);
 .steps .src{list-style:none;margin-left:-16px;color:var(--muted);font-size:12.5px}
 .steps .src a{color:var(--accent);text-decoration:underline}
 .more{grid-column:1/-1;height:1px}
+.mealsIntro{margin:0 0 10px;color:var(--muted);font-size:14px}
+.meal{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;min-width:0;display:flex;flex-direction:column}
+.mhead{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;padding:14px;align-items:center}
+.memo{width:72px;height:72px;border-radius:16px;background:var(--accent-soft);display:grid;place-items:center;font-size:38px}
+.mtitle{font-weight:800;font-size:16px;line-height:1.25;margin:0 0 4px}
+.mprice{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-family:var(--f-mono)}
+.mprice b{font-size:20px;color:var(--accent);font-weight:500}
+.mprice span{font-size:12px;color:var(--muted)}
+.mmeta{font-size:12px;color:var(--muted);margin-top:2px}
+.mtags{display:flex;gap:6px;flex-wrap:wrap;padding:0 14px 10px}
+.mtags span{background:var(--field);border:1px solid var(--line);border-radius:99px;font-size:11px;font-weight:700;padding:2px 8px;color:var(--muted)}
+.mbody{border-top:1px dashed var(--line);padding:10px 14px 14px;display:grid;gap:10px}
+.mbody h4{margin:0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.ing{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px}
+.ing li{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.ing .c{font-family:var(--f-mono);font-size:13px;white-space:nowrap;color:var(--muted)}
+.ing a.sale{font-size:10.5px;font-weight:800;background:var(--accent);color:#fff;border-radius:99px;padding:1px 6px;margin-left:6px;white-space:nowrap}
+.ing .est{font-size:10.5px;color:var(--muted);margin-left:4px}
+.msteps{margin:0;padding-left:20px;font-size:14px;display:grid;gap:6px}
+.mnote{font-size:12px;color:var(--muted);margin:0}
 
 /* Tab bar */
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(255,255,255,.96);backdrop-filter:saturate(1.4) blur(12px);-webkit-backdrop-filter:saturate(1.4) blur(12px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
@@ -156,22 +192,25 @@ textarea{min-height:90px;resize:vertical}
   <div class="meta"><div><h2 id="viewTitle">All deals</h2><span class="count" id="count"></span></div>
     <select id="sortSel" aria-label="Sort"><option value="new">Newest</option><option value="ending">Ending soon</option><option value="save">Biggest % off</option><option value="cheap">Lowest price</option></select>
   </div>
+  <p class="mealsIntro" id="mealsIntro" hidden>Feed a family of 4 for less. Each meal is built from this week’s sale prices, with the cost per plate worked out for you.</p>
+  <div id="extras"></div>
   <section class="feed" id="feed" aria-live="polite"><div class="empty">Loading deals…</div></section>
+  <p class="disclose">Lowkey Luxe is free and ad-free. Some links are affiliate links, so we may earn a small commission when you buy, at no extra cost to you. Prices change fast; always check the final price at checkout.</p>
 </main>
 
 <div class="tabs"><nav aria-label="Main">
   <button class="tab" data-tab="all" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 12 12 3h8a1 1 0 0 1 1 1v8l-9 9-9-9Z"/><circle cx="16.5" cy="7.5" r="1.5" fill="currentColor"/></svg>Deals</button>
   <button class="tab" data-tab="local"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Knoxville</button>
-  <button class="tab" data-tab="free"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="8" width="18" height="5" rx="1"/><path d="M5 13v8h14v-8M12 8v13M12 8S10.5 3 8 3.5 7 8 12 8Zm0 0s1.5-5 4-4.5S17 8 12 8Z"/></svg>Free</button>
+  <button class="tab" data-tab="meals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2.2 0-4 2.5-4 6v4h4"/></svg>Meals</button>
   <button class="tab" data-tab="got"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7.5-4.6-9-9.3C1.9 7 4.3 4 7.4 4c2 0 3.5 1.2 4.6 2.7C13.1 5.2 14.6 4 16.6 4c3.1 0 5.5 3 4.4 6.7-1.5 4.7-9 9.3-9 9.3Z"/></svg>Saved</button>
-  <button class="tab" data-tab="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.5 2.5L16 9.5"/></svg>Check</button>
+  <button class="tab" data-tab="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.5 2.5L16 9.5"/></svg>Is it real?</button>
 </nav></div>
 
 <div class="scrim" id="scrim" hidden></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
   <div class="grab"></div>
-  <h3 id="sheetTitle">Check a deal</h3>
-  <p>Saw a deal on TikTok, Facebook or in an app? Send it over and it gets tested on the next web scan.</p>
+  <h3 id="sheetTitle">Is this deal real?</h3>
+  <p>Saw a deal on TikTok, Facebook or in a group chat that looks too good to be true? Send it over. It gets checked against the store and the deal sites on the next scan, and real ones land in the app.</p>
   <label for="ckText">The deal</label>
   <textarea id="ckText" placeholder="e.g. Kroger: buy 5 Cheerios in the Mega Sale + $1/2 digital coupon = $1.49 each?"></textarea>
   <label for="ckUrl">Link (optional)</label>
@@ -181,8 +220,8 @@ textarea{min-height:90px;resize:vertical}
 <div class="toast" id="toast" hidden></div>
 
 <script>
-const CATS=[{id:"all",label:"All"},{id:"new",label:"New today"},{id:"grocery",label:"Kroger & grocery"},{id:"bathbody",label:"Bath & Body Works"},{id:"beauty",label:"Makeup & beauty"},{id:"electronics",label:"Electronics"},{id:"fashion",label:"Clothes & shoes"},{id:"food",label:"Food"},{id:"fun",label:"Things to do"},{id:"everyday",label:"Target & everyday"}];
-const TITLES={all:"All deals",new:"New today",grocery:"Kroger & grocery",bathbody:"Bath & Body Works",beauty:"Makeup & beauty",electronics:"Electronics",fashion:"Clothes & shoes",food:"Food & restaurants",fun:"Things to do",everyday:"Target & everyday",local:"Around Knoxville",free:"Freebies",got:"Saved deals"};
+const CATS=[{id:"all",label:"All"},{id:"new",label:"New today"},{id:"grocery",label:"Kroger & grocery"},{id:"bathbody",label:"Bath & Body Works"},{id:"beauty",label:"Makeup & beauty"},{id:"electronics",label:"Electronics"},{id:"fashion",label:"Clothes & shoes"},{id:"food",label:"Food"},{id:"fun",label:"Things to do"},{id:"everyday",label:"Target & everyday"},{id:"free",label:"Freebies"},{id:"him",label:"For him"}];
+const TITLES={all:"All deals",new:"New today",grocery:"Kroger & grocery",bathbody:"Bath & Body Works",beauty:"Makeup & beauty",electronics:"Electronics",fashion:"Clothes & shoes",food:"Food & restaurants",fun:"Things to do",everyday:"Target & everyday",local:"Around Knoxville",free:"Freebies",got:"Saved deals",meals:"Budget meals",him:"For him"};
 const ART={grocery:"🛒",bathbody:"🕯️",beauty:"💄",electronics:"🎧",fashion:"👟",food:"🍔",fun:"🎟️",free:"🎁",everyday:"🎯"};
 const PAGE=30;
 const $=id=>document.getElementById(id);
@@ -194,6 +233,8 @@ function toast(t){const el=$("toast");el.textContent=t;el.hidden=false;clearTime
 function daysLeft(exp){if(!exp)return null;const[y,m,d]=exp.split("-").map(Number);return Math.ceil((new Date(y,m-1,d,23,59,59)-new Date())/864e5)}
 const isNew=d=>d.addedAt&&(Date.now()-new Date(d.addedAt).getTime())<36*3600e3;
 const live=d=>d.status!=="dead"&&!((daysLeft(d.expires)??0)<0);
+const HIM=/\bmen'?s\b|\bmen\b|sneaker|nike|adidas|jordan|new balance|under armour|carhartt|columbia|north face|dewalt|ryobi|milwaukee|drill|tool|griddle|blackstone|grill|ps5|xbox|playstation|nintendo|switch 2|gaming|controller|keyboard|mouse|monitor|tv\b|soundbar|headphone|earbuds|speaker|wings|burger|pizza|game day|football|beef jerky|razor|old spice|axe\b/i;
+const isHim=d=>["electronics","fashion","food","everyday","fun"].includes(d.category)&&HIM.test([d.title,d.store].join(" "))&&!/women|ladies|\bher\b|bra\b|panties|leggings|dress|skirt|mascara|lip\b/i.test(d.title);
 const isFree=d=>d.category==="free"||d.price===0||/^free/i.test(d.priceText||"");
 const pctOff=d=>(typeof d.price==="number"&&typeof d.was==="number"&&d.was>0)?Math.round((1-d.price/d.was)*100):(d.pctOff||0);
 function ago(iso){if(!iso)return"";const h=(Date.now()-new Date(iso).getTime())/36e5;if(h<1)return"just now";if(h<24)return Math.round(h)+"h ago";return Math.round(h/24)+"d ago"}
@@ -205,11 +246,13 @@ function dealLink(d){
 }
 function base(){
   if(state.tab==="got")return state.deals.filter(d=>state.got.has(d.id));
-  let l=state.deals.filter(live);
+  if(state.tab==="meals")return state.deals.filter(d=>d.category==="meals"&&live(d));
+  let l=state.deals.filter(d=>live(d)&&d.category!=="meals");
   if(state.tab==="local")l=l.filter(d=>d.local);
-  else if(state.tab==="free")l=l.filter(isFree);
   if(state.cat==="new")l=l.filter(isNew);
-  else if(state.cat!=="all")l=l.filter(d=>d.category===state.cat);
+  else if(state.cat==="free")l=l.filter(isFree);
+  else if(state.cat==="him")l=l.filter(isHim);
+  else if(state.cat!=="all"&&state.cat!=="free"&&state.cat!=="him")l=l.filter(d=>d.category===state.cat);
   if(state.q){const words=state.q.toLowerCase().split(/\s+/).filter(Boolean);l=l.filter(d=>{const t=[d.title,d.store,d.area,d.where,d.note].join(" ").toLowerCase();return words.every(w=>t.includes(w))})}
   return l;
 }
@@ -228,7 +271,9 @@ function picFail(img){
   if(logo){img.dataset.logo="";img.className="logo";img.src=logo;return}
   const s=document.createElement("span");s.className="emoji";s.setAttribute("aria-hidden","true");s.textContent=ART[img.dataset.cat]||"🏷️";img.replaceWith(s);
 }
+function checkedPill(d){if(!d.verifiedAt||d.status!=="verified")return "";const h=(Date.now()-new Date(d.verifiedAt).getTime())/36e5;return h<=48?`<span class="pill p-ok">✓ Checked ${h<24?"today":"yesterday"}</span>`:""}
 function card(d){
+  if(d.category==="meals")return mealCard(d);
   const dl=daysLeft(d.expires),off=pctOff(d),got=state.got.has(d.id),link=dealLink(d);
   const ends=dl===null?(d.verifiedAt?`Checked ${esc(ago(d.verifiedAt))}`:""):dl<0?"Ended":dl===0?`<span class="soon">Ends today</span>`:dl===1?`<span class="soon">Ends tomorrow</span>`:dl<=7?`Ends in ${dl} days`:`Ends ${esc(new Date(d.expires+"T12:00").toLocaleDateString([], {month:"short",day:"numeric"}))}`;
   const steps=(d.steps||[]).map(s=>`<li>${esc(s)}</li>`).join("")+(d.note?`<li>${esc(d.note)}</li>`:"")+(d.source?`<li class="src">Found on <a href="${esc(d.source)}" target="_blank" rel="noopener">${esc(d.sourceName||"source")}</a></li>`:"");
@@ -238,21 +283,51 @@ function card(d){
     <${tag} class="go" ${attrs}>
       <div class="pic">${pic(d)}</div>
       <div class="body">
-        <div class="row1"><span class="store">${esc(d.store)}</span>${isNew(d)?`<span class="pill p-new">NEW</span>`:""}${d.local?`<span class="pill p-local">📍 ${esc(d.area||"Knoxville")}</span>`:""}${d.combo?`<span class="pill p-stack">Stack</span>`:""}</div>
+        <div class="row1"><span class="store">${esc(d.store)}</span>${isNew(d)?`<span class="pill p-new">NEW</span>`:""}${d.local?`<span class="pill p-local">📍 ${esc(d.area||"Knoxville")}</span>`:""}${d.combo?`<span class="pill p-stack">Stack</span>`:""}${checkedPill(d)}</div>
         <h3 class="title">${esc(d.title)}</h3>
         <div class="price">${priceNow?`<span class="now">${esc(priceNow)}</span>`:""}${d.was?`<span class="was">${esc(money(d.was))}</span>`:""}${off>0?`<span class="off">${off}% off</span>`:""}</div>
         ${ends?`<div class="ends">${ends}${d.where?` · ${esc(d.where)}`:""}</div>`:(d.where?`<div class="ends">${esc(d.where)}</div>`:"")}
       </div>
     </${tag}>
     <div class="actions">
-      ${steps?`<button class="act how" data-how="${esc(d.id)}" aria-expanded="false">How to get it</button>`:""}
+      ${steps?`<button class="act how" data-how="${esc(d.id)}" aria-expanded="${!!d.combo}">${d.combo?"How to stack it":"How to get it"}</button>`:""}
       <button class="act save" data-got="${esc(d.id)}" aria-pressed="${got}">${got?"♥ Saved":"♡ Save"}</button>
       ${link?`<a class="act open" href="${esc(link)}" target="_blank" rel="noopener">Get deal ›</a>`:""}
     </div>
-    ${steps?`<ol class="steps" id="how-${esc(d.id)}" hidden>${steps}</ol>`:""}
+    ${steps?`<ol class="steps" id="how-${esc(d.id)}" ${d.combo?"":"hidden"}>${steps}</ol>`:""}
   </article>`;
 }
+function mealCard(d){
+  const byId=Object.fromEntries(state.deals.map(x=>[x.id,x]));
+  const ing=(d.ingredients||[]).map(i=>{const deal=i.dealId&&byId[i.dealId];const link=deal&&dealLink(deal);
+    return `<li><span>${esc(i.item)}${link?`<a class="sale" href="${esc(link)}" target="_blank" rel="noopener">SALE</a>`:""}${i.est?`<span class="est">est.</span>`:""}</span><span class="c">$${Number(i.cost).toFixed(2)}</span></li>`}).join("");
+  const steps=(d.steps||[]).map(s=>`<li>${esc(s)}</li>`).join("");
+  const got=state.got.has(d.id);
+  return `<article class="meal">
+    <div class="mhead"><div class="memo" aria-hidden="true">${esc(d.emoji||"🍽️")}</div><div>
+      <h3 class="mtitle">${esc(d.title)}</h3>
+      <div class="mprice"><b>$${Number(d.price).toFixed(2)}</b><span>per plate · $${Number(d.totalCost).toFixed(2)} total</span></div>
+      <div class="mmeta">Serves ${esc(d.servings||4)} · ${esc(d.time||"")}</div></div></div>
+    ${(d.tags||[]).length?`<div class="mtags">${d.tags.map(t=>`<span>${esc(t)}</span>`).join("")}</div>`:""}
+    <div class="actions"><button class="act how" data-how="${esc(d.id)}" aria-expanded="false">See recipe</button><button class="act save" data-got="${esc(d.id)}" aria-pressed="${got}">${got?"♥ Saved":"♡ Save"}</button></div>
+    <div class="mbody" id="how-${esc(d.id)}" hidden><h4>You’ll need</h4><ul class="ing">${ing}</ul><h4>How to make it</h4><ol class="msteps">${steps}</ol>${d.note?`<p class="mnote">${esc(d.note)}</p>`:""}</div>
+  </article>`;
+}
+const NEWSLETTER_URL=""; /* paste the Beehiiv sign-up link here to turn on the Thursday email box */
+function extras(){
+  const el=$("extras");
+  const show=state.tab==="all"&&state.cat==="all"&&!state.q;
+  if(!show){el.innerHTML="";return}
+  const local=state.deals.filter(d=>live(d)&&d.local&&d.category!=="meals").sort((a,b)=>(b.addedAt||"").localeCompare(a.addedAt||"")).slice(0,10);
+  const meals=state.deals.filter(d=>live(d)&&d.category==="meals").sort((a,b)=>(a.price??99)-(b.price??99));
+  let h="";
+  if(local.length)h+=`<section class="strip"><div class="striphead"><h3>📍 This week in Knoxville</h3><button data-jump="local">See all ›</button></div><div class="striprow">${local.map(d=>{const l=dealLink(d);return `<a class="mini" ${l?`href="${esc(l)}" target="_blank" rel="noopener"`:""}><small>${esc(d.store)}${d.area?" · "+esc(d.area):""}</small><b>${esc(d.title)}</b><span class="mp">${esc(d.priceText||money(d.price))}</span></a>`}).join("")}</div></section>`;
+  if(meals.length){const m=meals[0];h+=`<button class="mealteaser" data-jump="meals"><span style="font-size:26px">${esc(m.emoji||"🍽️")}</span><span>Cheapest dinner this week: <b>${esc(m.title)}</b> for $${Number(m.price).toFixed(2)} a plate. See all ${meals.length} meals ›</span></button>`}
+  if(NEWSLETTER_URL)h+=`<div class="signup"><b>Get the Thursday email</b><span>Top 5 Knoxville deals and 3 cheap dinners, once a week. No spam.</span><a href="${esc(NEWSLETTER_URL)}" target="_blank" rel="noopener">Sign up free</a></div>`;
+  el.innerHTML=h;
+}
 function sortList(l){
+  if(state.tab==="meals")return l.sort((a,b)=>(a.price??99)-(b.price??99));
   if(state.sort==="new")l.sort((a,b)=>(b.addedAt||"").localeCompare(a.addedAt||""));
   if(state.sort==="ending")l.sort((a,b)=>(daysLeft(a.expires)??999)-(daysLeft(b.expires)??999));
   if(state.sort==="save")l.sort((a,b)=>pctOff(b)-pctOff(a));
@@ -264,8 +339,11 @@ function render(resetScroll){
   renderChips();
   state.list=sortList(base().slice());
   state.shown=PAGE;
-  $("viewTitle").textContent=state.tab!=="all"?TITLES[state.tab]+(state.cat!=="all"?" · "+TITLES[state.cat]:""):TITLES[state.cat];
-  $("count").textContent=state.list.length?` ${state.list.length} deal${state.list.length===1?"":"s"}`:"";
+  const meals=state.tab==="meals";
+  $("chips").hidden=meals;$("sortSel").hidden=meals;$("mealsIntro").hidden=!meals;
+  $("viewTitle").textContent=meals?TITLES.meals:state.tab!=="all"?TITLES[state.tab]+(state.cat!=="all"?" · "+TITLES[state.cat]:""):TITLES[state.cat];
+  $("count").textContent=state.list.length?` ${state.list.length} ${meals?"meal":"deal"}${state.list.length===1?"":"s"}`:"";
+  extras();
   paint();
   const n=state.deals.filter(d=>live(d)&&isNew(d)).length;
   $("newFlag").hidden=!n;$("newFlag").textContent=n+" new";
@@ -281,6 +359,7 @@ function paint(){
   if(m){io?.disconnect();io=new IntersectionObserver(es=>{if(es[0].isIntersecting){state.shown+=PAGE;paint()}},{rootMargin:"600px"});io.observe(m)}
 }
 document.addEventListener("click",e=>{
+  const j=e.target.closest("[data-jump]");if(j){const t=document.querySelector(`.tab[data-tab="${j.dataset.jump}"]`);if(t)t.click();return}
   const c=e.target.closest(".chip");if(c){state.cat=c.dataset.cat;render(true);c.scrollIntoView({inline:"center",block:"nearest",behavior:"smooth"});return}
   const t=e.target.closest(".tab");if(t){
     if(t.dataset.tab==="check"){openSheet();return}
