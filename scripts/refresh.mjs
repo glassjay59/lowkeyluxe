@@ -239,6 +239,60 @@ for (const d of added) {
 }
 console.log(`Store links: ${direct} found inside posts, ${unwrapped} short/affiliate links unwrapped`);
 
+// ---------- option 2: if a deal still points at a blog, send shoppers to the store's own search ----------
+// (the app adds Lowkey Luxe's affiliate code; the blog stays credited as "Found on")
+const SEARCH = {
+  "amazon.com": q => `https://www.amazon.com/s?k=${q}`,
+  "target.com": q => `https://www.target.com/s?searchTerm=${q}`,
+  "walmart.com": q => `https://www.walmart.com/search?q=${q}`,
+  "kroger.com": q => `https://www.kroger.com/search?query=${q}`,
+  "bestbuy.com": q => `https://www.bestbuy.com/site/searchpage.jsp?st=${q}`,
+  "ulta.com": q => `https://www.ulta.com/search?search=${q}`,
+  "sephora.com": q => `https://www.sephora.com/search?keyword=${q}`,
+  "bathandbodyworks.com": q => `https://www.bathandbodyworks.com/search?q=${q}`,
+  "kohls.com": q => `https://www.kohls.com/search.jsp?search=${q}`,
+  "homedepot.com": q => `https://www.homedepot.com/s/${q}`,
+  "lowes.com": q => `https://www.lowes.com/search?searchTerm=${q}`,
+  "walgreens.com": q => `https://www.walgreens.com/search/results.jsp?Ntt=${q}`,
+  "cvs.com": q => `https://www.cvs.com/search?searchTerm=${q}`,
+  "nike.com": q => `https://www.nike.com/w?q=${q}`,
+  "adidas.com": q => `https://www.adidas.com/us/search?q=${q}`,
+  "dickssportinggoods.com": q => `https://www.dickssportinggoods.com/search/SearchDisplay?searchTerm=${q}`,
+  "costco.com": q => `https://www.costco.com/CatalogSearch?keyword=${q}`,
+  "samsclub.com": q => `https://www.samsclub.com/s/${q}`,
+  "macys.com": q => `https://www.macys.com/shop/featured/${q}`,
+  "oldnavy.gap.com": q => `https://oldnavy.gap.com/browse/search.do?searchText=${q}`,
+  "dollargeneral.com": q => `https://www.dollargeneral.com/search?q=${q}`,
+  "footlocker.com": q => `https://www.footlocker.com/search?query=${q}`,
+  "newegg.com": q => `https://www.newegg.com/p/pl?d=${q}`,
+};
+const BLOGS = /(^|\.)(thefreebieguy|hip2save|southernsavers|krogerkrazy|iheartkroger|moneysavingmom|passionatepennypincher|freestufffinder|thekrazycouponlady|slickdeals|bensbargains|dealnews|eatdrinkdeals|sporked|news\.google|lpages)\./i;
+function searchQuery(title, storeName) {
+  let t = title
+    .replace(/\*[^*]+\*/g, " ")
+    .replace(/\b(go|hot|run|wow|score|grab|deal|deals|sale|only|just|as low as|starting at|from|reg\.?|regularly|shipped|free shipping|\+ free s&h|w\/|with|code|coupon|clearance|today only|ends?|price drop|lowest price|off)\b/gi, " ")
+    .replace(/\$\s?\d+(\.(\d+|x+))?|\d+%|[()!|:–—]|w\//gi, " ")
+    .replace(new RegExp(`\\b(on|at|@)\\s+(${storeName.replace(/[^a-z0-9 ]/gi, ".?")}|amazon|target|walmart|kroger)(\\.com)?\\b`, "gi"), " ")
+    .replace(new RegExp(`\\b${storeName.replace(/[^a-z0-9 ]/gi, ".?")}\\b`, "gi"), " ")
+    .replace(/\s+/g, " ").trim();
+  const words = t.split(" ").filter(w => w.length > 1 && !/^(for|the|and|of|a|an|to|in|is|are|or|per|get|buy|now|each|ea|count|free|value|purchase|reg|event|mega|digital|after|rebate|ibotta)$/i.test(w));
+  return words.slice(0, 7).join(" ");
+}
+let searched = 0;
+for (const d of data.deals.concat(added)) {
+  if (d.category === "meals" || d.category === "free" || d.category === "fun" || d.local || d.linkType === "search") continue;
+  const host = domainOf(d.url || "");
+  if (d.url && !BLOGS.test(host + ".") && d.url !== d.source) continue;      // already a direct store link
+  const st = STORES.find(([n, dom]) => (d.storeDomain || "").endsWith(dom) || new RegExp(`\\b${n.replace(/[^a-z0-9 ]/gi, ".?")}\\b`, "i").test(d.store + " " + d.title));
+  if (!st || !SEARCH[st[1]]) continue;
+  const q = searchQuery(d.title, st[0]);
+  if (q.split(" ").length < 2) continue;
+  d.url = SEARCH[st[1]](encodeURIComponent(q).replace(/%20/g, "+"));
+  d.linkType = "search"; d.store = st[0]; d.storeDomain = st[1];
+  searched++;
+}
+console.log(`Store search links added: ${searched}`);
+
 // ---------- retire old deals ----------
 const t = today(), cutoff = today(-3);
 const age = d => (now - new Date(d.verifiedAt || d.addedAt || 0)) / 864e5;
