@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # always start from the newest deals
       - uses: actions/setup-node@v4
         with:
           node-version: 20
