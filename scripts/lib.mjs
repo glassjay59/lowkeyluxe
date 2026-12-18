@@ -17,41 +17,36 @@ export function today(offsetDays = 0) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);
 }
 
-// Free AI from GitHub Models (uses the workflow's own GITHUB_TOKEN).
-const ENDPOINTS = [
-  ["https://models.github.ai/inference/chat/completions", ["openai/gpt-4.1-mini", "openai/gpt-4o-mini"]],
-  ["https://models.inference.ai.azure.com/chat/completions", ["gpt-4o-mini"]],
-];
+// Optional AI. GitHub Models (the old free option) was retired in 2026, so AI is OFF unless
+// the repo has an AI_KEY secret (e.g. a free Google Gemini key from aistudio.google.com).
+// Without it the robots use built-in rules. AI_URL / AI_MODEL repo variables can override the defaults.
+const AI_URL = process.env.AI_URL || "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+const AI_MODEL = process.env.AI_MODEL || "gemini-2.5-flash";
 let aiNote = false;
+export const hasAI = () => !!process.env.AI_KEY;
 export async function ai(system, user, { maxTokens = 3500 } = {}) {
-  const token = process.env.GITHUB_TOKEN;
-  if (!token) throw new Error("no GITHUB_TOKEN");
+  if (!process.env.AI_KEY) throw new Error("no AI_KEY secret, using rules");
   let lastErr;
-  for (const [url, models] of ENDPOINTS) for (const model of models) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const r = await fetch(url, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
-          body: JSON.stringify({
-            model, temperature: 0.2, max_tokens: maxTokens,
-            response_format: { type: "json_object" },
-            messages: [{ role: "system", content: system + "\nAnswer with JSON only." }, { role: "user", content: user }],
-          }),
-        });
-        const body = await r.text();
-        if (r.status === 429) { console.log(`  AI ${model}: rate limited, waiting`); await sleep(20000); lastErr = new Error("rate limited"); continue; }
-        let j; try { j = JSON.parse(body); } catch { j = null; }
-        const content = j?.choices?.[0]?.message?.content;
-        if (!r.ok || !content) {
-          if (!aiNote) { console.log(`  AI ${url} ${model}: HTTP ${r.status} ${r.headers.get("content-type")} ${body.slice(0, 300)}`); }
-          lastErr = new Error(`${model} HTTP ${r.status}`); break;
-        }
-        const out = JSON.parse(content.replace(/^```(?:json)?|```$/g, "").trim());
-        if (!aiNote) { console.log(`  AI working: ${model}`); aiNote = true; }
-        return out;
-      } catch (e) { lastErr = e; }
-    }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = await fetch(AI_URL, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${process.env.AI_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: AI_MODEL, temperature: 0.2, max_tokens: maxTokens,
+          response_format: { type: "json_object" },
+          messages: [{ role: "system", content: system + "\nAnswer with JSON only." }, { role: "user", content: user }],
+        }),
+      });
+      const body = await r.text();
+      if (r.status === 429) { console.log("  AI rate limited, waiting"); await sleep(30000); lastErr = new Error("rate limited"); continue; }
+      let j; try { j = JSON.parse(body); } catch { j = null; }
+      const content = j?.choices?.[0]?.message?.content;
+      if (!r.ok || !content) { console.log(`  AI ${AI_MODEL}: HTTP ${r.status} ${body.slice(0, 300)}`); throw new Error(`AI HTTP ${r.status}`); }
+      const out = JSON.parse(content.replace(/^```(?:json)?|```$/g, "").trim());
+      if (!aiNote) { console.log(`  AI working: ${AI_MODEL}`); aiNote = true; }
+      return out;
+    } catch (e) { lastErr = e; if (/HTTP 4/.test(e.message)) break; }
   }
   throw lastErr;
 }

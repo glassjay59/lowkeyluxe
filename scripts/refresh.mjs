@@ -2,7 +2,7 @@
 // 1. Reads the newest posts from deal-site RSS feeds.
 // 2. Free GitHub Models AI turns each real deal into a clean card (or rules do, if AI is down).
 // 3. Retires expired deals and saves deals.json, which the app reads.
-import { load, save, today, ai, cleanUrl, isBareHome, domainOf, slug, strip, decode, UA, sleep } from "./lib.mjs";
+import { load, save, today, ai, hasAI, cleanUrl, isBareHome, domainOf, slug, strip, decode, UA, sleep } from "./lib.mjs";
 
 const FEEDS = [
   ["The Freebie Guy", "https://thefreebieguy.com/feed/"],
@@ -125,14 +125,21 @@ const KW = [
   ["electronics", /airpods|laptop|tv\b|monitor|headphone|ps5|xbox|nintendo|switch|ssd|ipad|iphone|samsung|charger|gaming/i],
   ["fashion", /men's|women's|boots|parka|nike|adidas|shoes|sneaker|jeans|hoodie|jacket|old navy|gap\b|kohl|levi|under armour|crocs/i], ["free", /\bfree\b/i],
 ];
+const STORES = [["Amazon","amazon.com"],["Target","target.com"],["Walmart","walmart.com"],["Kroger","kroger.com"],["Aldi","aldi.us"],["Food City","foodcity.com"],["Costco","costco.com"],["Sam's Club","samsclub.com"],["Best Buy","bestbuy.com"],["Ulta","ulta.com"],["Sephora","sephora.com"],["Bath & Body Works","bathandbodyworks.com"],["Kohl's","kohls.com"],["Old Navy","oldnavy.gap.com"],["Nike","nike.com"],["Adidas","adidas.com"],["Home Depot","homedepot.com"],["Lowe's","lowes.com"],["Walgreens","walgreens.com"],["CVS","cvs.com"],["Dollar General","dollargeneral.com"],["Macy's","macys.com"],["JCPenney","jcpenney.com"],["Dick's","dickssportinggoods.com"],["Foot Locker","footlocker.com"],["Woot","woot.com"],["eBay","ebay.com"],["Newegg","newegg.com"],["Lowe's","lowes.com"],["McDonald's","mcdonalds.com"],["Chick-fil-A","chick-fil-a.com"],["Taco Bell","tacobell.com"],["Wendy's","wendys.com"],["Starbucks","starbucks.com"],["Dunkin'","dunkindonuts.com"],["Krispy Kreme","krispykreme.com"],["Regal","regmovies.com"],["AMC","amctheatres.com"]];
 function byRules(i) {
-  const m = i.title.match(/(?:just|only|for|now|at)\s+\$(\d+(?:\.\d\d)?)/i) || i.title.match(/\$(\d+(?:\.\d\d)?)/);
-  const free = !m && /\bfree\b/i.test(i.title) && !/free (shipping|s&h|ship)/i.test(i.title);
+  const t = i.title.replace(/^(GO!+|HOT!*|RUN!*|WOW!*|FREE!)\s*/i, "").replace(/\s*[|(].*$/, "").trim();
+  const m = t.match(/(?:just|only|for|now|at|under)\s+\$(\d+(?:\.\d\d)?)/i) || t.match(/\$(\d+(?:\.\d\d)?)/);
+  const free = !m && /\bfree\b/i.test(t) && !/free (shipping|s&h|ship)/i.test(t);
   if (!m && !free) return null;
-  const cat = free ? "free" : (KW.find(([c, r]) => c !== "free" && r.test(i.title + " " + i.text)) || ["everyday"])[0];
-  const link = i.links.find(l => !isBareHome(l.url));
-  return { store: (link ? domainOf(link.url) : i.sourceName).replace(/\.com$/, "").replace(/^./, c => c.toUpperCase()), storeDomain: link ? domainOf(link.url) : "",
-    category: cat, title: i.title.slice(0, 80), price: free ? 0 : +m[1], priceText: free ? "FREE" : `$${m[1]}`, expires: "", steps: [`Full details: ${i.sourceName}`], combo: false, local: false, url: link ? link.url : "" };
+  if (/(credit card|bonus|giveaway|sweepstakes|\bwin\b|survey|cash back app)/i.test(t)) return null;
+  const hay = t + " " + i.text;
+  const cat = free ? "free" : (KW.find(([c, r]) => c !== "free" && r.test(hay)) || ["everyday"])[0];
+  const st = STORES.find(([n]) => new RegExp("\\b" + n.replace(/[.*+?^${}()|[\]\\']/g, ".?") + "", "i").test(t)) || STORES.find(([, d]) => i.links.some(l => domainOf(l.url).endsWith(d)));
+  const link = (st && i.links.find(l => domainOf(l.url).endsWith(st[1]) && !isBareHome(l.url))) || i.links.find(l => !isBareHome(l.url) && !/bit\.ly|amzn\.to|go\.|click|redirect/.test(l.url));
+  const knox = /knoxville|east tennessee|pigeon forge|gatlinburg|sevierville|farragut|maryville|oak ridge/i.test(hay);
+  return { store: st ? st[0] : (link ? domainOf(link.url).split(".")[0].replace(/^./, c => c.toUpperCase()) : i.sourceName), storeDomain: st ? st[1] : (link ? domainOf(link.url) : ""),
+    category: knox && cat === "everyday" ? "fun" : cat, title: t.slice(0, 80), price: free ? 0 : +m[1], priceText: free ? "FREE" : `$${m[1]}`, expires: "",
+    steps: [st ? `Shop it at ${st[0]}` : "Tap Get deal to see it", "Price can change fast, so grab it soon", `Found by ${i.sourceName}`], combo: /coupon|stack|digital/i.test(hay), local: knox, url: link ? link.url : "" };
 }
 
 const added = [];
@@ -140,11 +147,12 @@ let aiOk = 0, aiFail = 0;
 for (let b = 0; b < todo.length; b += BATCH) {
   const batch = todo.slice(b, b + BATCH);
   let cards = null;
-  try {
+  if (hasAI()) try {
     const out = await ai(SYSTEM, batch.map((i, n) => postBlock(i, n)).join("\n\n"));
     cards = (out.deals || []).filter(c => Number.isInteger(c.i) && batch[c.i]);
     aiOk++;
   } catch (e) { console.log("AI unavailable, using rules:", e.message); aiFail++; }
+  else aiFail++;
   if (!cards) cards = batch.map((i, n) => { const c = byRules(i); return c && { ...c, i: n }; }).filter(Boolean);
   for (const c of cards) {
     const post = batch[c.i];
@@ -174,7 +182,7 @@ for (let b = 0; b < todo.length; b += BATCH) {
     if (added.length >= MAX_NEW) break;
   }
   if (added.length >= MAX_NEW) break;
-  if (b + BATCH < todo.length) await sleep(5000);
+  if (hasAI() && b + BATCH < todo.length) await sleep(5000);
 }
 for (const i of todo) seen.add(i.link);
 
@@ -201,7 +209,7 @@ deals = [...meals, ...rest.slice(0, 900)];
 data.deals = deals;
 data.seen = [...seen].slice(-800);
 data.lastScan = now.toISOString();
-data.summary = `${added.length} new, ${retired} expired${aiFail && !aiOk ? " (AI was down, rules used)" : ""}`;
+data.summary = `${added.length} new, ${retired} expired${aiFail && !aiOk ? " (rules mode)" : ""}`;
 save(data);
 console.log(`Done: ${data.summary}. ${deals.length} deals in the app.`);
 for (const d of added.slice(0, 10)) console.log(`  + [${d.category}] ${d.store}: ${d.title} ${d.priceText || ""}`);
