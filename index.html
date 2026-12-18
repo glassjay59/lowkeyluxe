@@ -115,6 +115,8 @@ select{font:inherit;font-size:13px;font-weight:700;border:1px solid var(--line);
 .act{font-weight:700;font-size:13px;color:var(--muted);padding:6px 8px;border-radius:8px}
 .act.how[aria-expanded="true"]{color:var(--accent)}
 .act.save[aria-pressed="true"]{color:var(--accent)}
+.via{margin-left:auto;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34%}
+.via+.act.open{margin-left:0}
 .act.open{margin-left:auto;background:var(--char);color:#fff;padding:7px 14px;border-radius:99px}
 .steps{margin:0;padding:0 16px 12px 32px;font-size:14px;display:grid;gap:4px}
 .steps li::marker{color:var(--accent);font-weight:700}
@@ -292,7 +294,7 @@ function card(d){
   if(d.category==="meals")return mealCard(d);
   const dl=daysLeft(d.expires),off=pctOff(d),got=state.got.has(d.id),link=dealLink(d);
   const ends=dl===null?(d.verifiedAt?`Checked ${esc(ago(d.verifiedAt))}`:""):dl<0?"Ended":dl===0?`<span class="soon">Ends today</span>`:dl===1?`<span class="soon">Ends tomorrow</span>`:dl<=7?`Ends in ${dl} days`:`Ends ${esc(new Date(d.expires+"T12:00").toLocaleDateString([], {month:"short",day:"numeric"}))}`;
-  const steps=(d.steps||[]).map(s=>`<li>${esc(s)}</li>`).join("")+(d.note?`<li>${esc(d.note)}</li>`:"")+(d.source?`<li class="src">Found on <a href="${esc(d.source)}" target="_blank" rel="noopener">${esc(d.sourceName||"source")}</a></li>`:"");
+  const steps=(d.steps||[]).map(s=>`<li>${esc(s)}</li>`).join("")+(d.note?`<li>${esc(d.note)}</li>`:"")+(d.linkType==="search"?`<li>Tap “Find it at ${esc(d.store)}” and pick this item from the results.</li>`:"")+(d.source?`<li class="src">Found on <a href="${esc(d.source)}" target="_blank" rel="noopener">${esc(d.sourceName||"source")}</a> (full details there)</li>`:"");
   const priceNow=d.priceText||money(d.price);
   const tag=link?"a":"div", attrs=link?`href="${esc(link)}" target="_blank" rel="sponsored noopener"`:"";
   return `<article class="deal ${isNew(d)?"isnew":""}">
@@ -308,7 +310,8 @@ function card(d){
     <div class="actions">
       ${steps?`<button class="act how" data-how="${esc(d.id)}" aria-expanded="${!!d.combo}">${d.combo?"How to stack it":"How to get it"}</button>`:""}
       <button class="act save" data-got="${esc(d.id)}" aria-pressed="${got}">${got?"♥ Saved":"♡ Save"}</button>
-      ${link?`<a class="act open" href="${esc(link)}" target="_blank" rel="sponsored noopener">Get deal ›</a>`:""}
+      ${d.sourceName&&d.source?`<span class="via">via ${esc(String(d.sourceName).replace(/\s*\(.*$/,""))}</span>`:""}
+      ${link?`<a class="act open" href="${esc(link)}" target="_blank" rel="sponsored noopener">${d.linkType==="search"?`Find it at ${esc(d.store)} ›`:"Get deal ›"}</a>`:""}
     </div>
     ${steps?`<ol class="steps" id="how-${esc(d.id)}" ${d.combo?"":"hidden"}>${steps}</ol>`:""}
   </article>`;
