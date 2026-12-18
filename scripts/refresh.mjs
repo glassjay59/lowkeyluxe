@@ -188,7 +188,7 @@ const kept = data.deals.filter(d => {
   if (d.expires && d.expires < cutoff) drop = true;            // ended more than 3 days ago
   else if (d.status === "dead" && age(d) > 3) drop = true;
   else if (!d.expires && d.auto && age(d) > 7) drop = true;    // robot deals with no end date: 1 week
-  else if (!d.expires && !d.auto && age(d) > 14) drop = true;  // older hand-checked deals: 2 weeks
+  else if (!d.expires && !d.auto && age(d) > 21) drop = true;  // older hand-checked deals: 3 weeks
   if (drop) retired++;
   return !drop;
 }).map(d => (d.expires && d.expires < t && d.status !== "dead" && d.category !== "meals") ? { ...d, status: "dead" } : d);

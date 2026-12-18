@@ -18,27 +18,38 @@ export function today(offsetDays = 0) {
 }
 
 // Free AI from GitHub Models (uses the workflow's own GITHUB_TOKEN).
-const MODELS = ["openai/gpt-4.1-mini", "openai/gpt-4o-mini"];
+const ENDPOINTS = [
+  ["https://models.github.ai/inference/chat/completions", ["openai/gpt-4.1-mini", "openai/gpt-4o-mini"]],
+  ["https://models.inference.ai.azure.com/chat/completions", ["gpt-4o-mini"]],
+];
+let aiNote = false;
 export async function ai(system, user, { maxTokens = 3500 } = {}) {
   const token = process.env.GITHUB_TOKEN;
   if (!token) throw new Error("no GITHUB_TOKEN");
   let lastErr;
-  for (const model of MODELS) {
+  for (const [url, models] of ENDPOINTS) for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const r = await fetch("https://models.github.ai/inference/chat/completions", {
+        const r = await fetch(url, {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
           body: JSON.stringify({
             model, temperature: 0.2, max_tokens: maxTokens,
             response_format: { type: "json_object" },
-            messages: [{ role: "system", content: system }, { role: "user", content: user }],
+            messages: [{ role: "system", content: system + "\nAnswer with JSON only." }, { role: "user", content: user }],
           }),
         });
-        if (r.status === 429) { await sleep(20000); lastErr = new Error("rate limited"); continue; }
-        if (!r.ok) { lastErr = new Error(`${model} ${r.status} ${(await r.text()).slice(0, 200)}`); break; }
-        const j = await r.json();
-        return JSON.parse(j.choices[0].message.content);
+        const body = await r.text();
+        if (r.status === 429) { console.log(`  AI ${model}: rate limited, waiting`); await sleep(20000); lastErr = new Error("rate limited"); continue; }
+        let j; try { j = JSON.parse(body); } catch { j = null; }
+        const content = j?.choices?.[0]?.message?.content;
+        if (!r.ok || !content) {
+          if (!aiNote) { console.log(`  AI ${url} ${model}: HTTP ${r.status} ${r.headers.get("content-type")} ${body.slice(0, 300)}`); }
+          lastErr = new Error(`${model} HTTP ${r.status}`); break;
+        }
+        const out = JSON.parse(content.replace(/^```(?:json)?|```$/g, "").trim());
+        if (!aiNote) { console.log(`  AI working: ${model}`); aiNote = true; }
+        return out;
       } catch (e) { lastErr = e; }
     }
   }
