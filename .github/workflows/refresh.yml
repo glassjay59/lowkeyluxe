@@ -10,7 +10,6 @@ on:
         default: false
 permissions:
   contents: write
-  models: read
   pages: write
 concurrency:
   group: data
@@ -26,7 +25,9 @@ jobs:
           node-version: 20
       - name: Find and clean up deals
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AI_KEY: ${{ secrets.AI_KEY }}
+          AI_URL: ${{ vars.AI_URL }}
+          AI_MODEL: ${{ vars.AI_MODEL }}
           SEED: ${{ inputs.seed }}
         run: node scripts/refresh.mjs
       - name: Save
