@@ -1,0 +1,207 @@
+// Lowkey Luxe deal robot. Runs on GitHub Actions every 6 hours, for free.
+// 1. Reads the newest posts from deal-site RSS feeds.
+// 2. Free GitHub Models AI turns each real deal into a clean card (or rules do, if AI is down).
+// 3. Retires expired deals and saves deals.json, which the app reads.
+import { load, save, today, ai, cleanUrl, isBareHome, domainOf, slug, strip, decode, UA, sleep } from "./lib.mjs";
+
+const FEEDS = [
+  ["The Freebie Guy", "https://thefreebieguy.com/feed/"],
+  ["Hip2Save", "https://hip2save.com/feed/"],
+  ["Southern Savers", "https://www.southernsavers.com/feed/"],
+  ["Kroger Krazy", "https://www.krogerkrazy.com/feed/"],
+  ["iHeartKroger", "https://www.iheartkroger.com/feed/"],
+  ["Money Saving Mom", "https://moneysavingmom.com/feed/"],
+  ["Passionate Penny Pincher", "https://www.passionatepennypincher.com/feed/"],
+  ["Free Stuff Finder", "https://www.freestufffinder.com/feed/"],
+  ["The Krazy Coupon Lady", "https://thekrazycouponlady.com/feed"],
+  ["Slickdeals", "https://slickdeals.net/newsearch.php?mode=frontpage&searcharea=deals&searchin=first&rss=1"],
+  ["Ben's Bargains", "https://bensbargains.com/rss/"],
+  ["DealNews", "https://www.dealnews.com/?rss=1&sort=time"],
+  ["EatDrinkDeals", "https://www.eatdrinkdeals.com/feed/"],
+  ["Knoxville news (deals & events)", "https://news.google.com/rss/search?q=Knoxville+(deal+OR+free+OR+discount+OR+%22half+off%22)+when:2d&hl=en-US&gl=US&ceid=US:en"],
+];
+const MAX_AGE_H = 48, MAX_NEW = 60, BATCH = 14, MAX_BATCHES = 6;
+const CATS = ["grocery", "bathbody", "beauty", "electronics", "fashion", "food", "fun", "free", "everyday"];
+const SOCIAL = /(facebook|twitter|x\.com|pinterest|instagram|tiktok|youtube|feedburner|wp\.com|gravatar|doubleclick|addtoany|feedblitz|google\.com\/maps|mailto:)/i;
+
+const now = new Date();
+const data = load();
+data.deals ||= [];
+
+// ---------- optional one-time copy from the old database ----------
+if (process.env.SEED === "true") {
+  try {
+    const SB = "https://mrgrupnicyicmxjwwmkc.supabase.co/rest/v1/", H = { apikey: "sb_publishable_NjU9_afFMsTwqnzXipWVLQ_fauW5pvf" };
+    const out = [];
+    for (let off = 0; off < 5000; off += 1000) {
+      const r = await fetch(`${SB}ll_deals?select=data&order=added_at.desc.nullslast&limit=1000&offset=${off}`, { headers: H });
+      if (!r.ok) throw new Error("seed " + r.status);
+      const rows = await r.json(); out.push(...rows.map(x => x.data)); if (rows.length < 1000) break;
+    }
+    if (out.length > 50) {
+      const byId = new Map(data.deals.map(d => [d.id, d]));
+      for (const d of out) if (d && d.id) byId.set(d.id, d);
+      data.deals = [...byId.values()];
+      console.log(`Seeded ${out.length} deals from the old database`);
+    }
+  } catch (e) { console.log("Seed skipped:", e.message); }
+}
+
+// ---------- read feeds ----------
+function tag(block, name) {
+  const m = block.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, "i"));
+  return m ? decode(m[1]).trim() : "";
+}
+function parse(xml, sourceName) {
+  const items = [];
+  const blocks = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) || xml.match(/<entry[\s>][\s\S]*?<\/entry>/gi) || [];
+  for (const b of blocks) {
+    let link = tag(b, "link");
+    if (!link) { const m = b.match(/<link[^>]*href="([^"]+)"/i); link = m ? decode(m[1]) : ""; }
+    const date = new Date(tag(b, "pubDate") || tag(b, "published") || tag(b, "updated") || tag(b, "dc:date") || 0);
+    const html = tag(b, "content:encoded") || tag(b, "content") || tag(b, "description") || tag(b, "summary");
+    const imgs = [];
+    for (const m of b.matchAll(/<(?:media:content|media:thumbnail|enclosure)[^>]*url="([^"]+)"/gi)) imgs.push(decode(m[1]));
+    for (const m of decode(html).matchAll(/<img[^>]*src="([^"]+)"/gi)) imgs.push(m[1]);
+    const image = imgs.find(u => /^https:\/\//.test(u) && !/(pixel|1x1|gravatar|feedburner|emoji|spacer|logo|avatar|\.gif)/i.test(u)) || "";
+    const home = domainOf(link);
+    const links = [];
+    for (const m of decode(html).matchAll(/<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+      const u = m[1];
+      if (!/^https?:\/\//.test(u) || SOCIAL.test(u) || domainOf(u) === home) continue;
+      const c = cleanUrl(u); if (c && !links.some(x => x.url === c)) links.push({ url: c, text: strip(m[2]).slice(0, 50) });
+      if (links.length >= 6) break;
+    }
+    items.push({ sourceName, link: cleanUrl(link) || link, title: strip(tag(b, "title")), date, text: strip(html).slice(0, 700), image, links });
+  }
+  return items;
+}
+async function getFeed([name, url]) {
+  try {
+    const ctl = AbortSignal.timeout(20000);
+    const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/rss+xml, application/xml, text/xml, */*" }, signal: ctl });
+    if (!r.ok) { console.log(`  ${name}: HTTP ${r.status}`); return []; }
+    const items = parse(await r.text(), name);
+    console.log(`  ${name}: ${items.length} posts`);
+    return items;
+  } catch (e) { console.log(`  ${name}: ${e.message}`); return []; }
+}
+
+console.log("Reading feeds…");
+const all = (await Promise.all(FEEDS.map(getFeed))).flat();
+
+const seen = new Set(data.seen || []);
+const haveSrc = new Set(data.deals.map(d => d.source).filter(Boolean));
+const fresh = all
+  .filter(i => i.link && i.title && !isNaN(i.date) && now - i.date < MAX_AGE_H * 36e5)
+  .filter(i => !seen.has(i.link) && !haveSrc.has(i.link))
+  .filter(i => !/(giveaway|sweepstakes|win a |recipe|podcast|weekly roundup|coupon match ?ups?$|sponsored)/i.test(i.title))
+  .sort((a, b) => b.date - a.date);
+// keep a fair mix: at most 8 posts per site per run
+const perSite = {}, queue = [];
+for (const i of fresh) { perSite[i.sourceName] = (perSite[i.sourceName] || 0) + 1; if (perSite[i.sourceName] <= 8) queue.push(i); }
+const todo = queue.slice(0, BATCH * MAX_BATCHES);
+console.log(`${all.length} posts read, ${fresh.length} new, ${todo.length} to check`);
+
+// ---------- turn posts into deal cards ----------
+const SYSTEM = `You turn shopping-deal blog posts into short deal cards for "Lowkey Luxe", a free deals app for men and women in Knoxville, TN (USA).
+Return JSON: {"deals":[{...}]} with one object per post you KEEP (skip the rest). Fields:
+i (the post number), store (store name), storeDomain (e.g. "target.com"), category (one of: ${CATS.join(", ")}),
+title (max 70 chars, YOUR OWN words, specific: product + the deal), price (number: final price per item after stacking, 0 if free, null if unknown),
+was (number regular price or null), priceText (short like "$4.99", "FREE", "40% off", "BOGO"), expires ("YYYY-MM-DD" only if the post states an end date, else ""),
+steps (2-4 short how-to strings, your own words), combo (true if it stacks coupons/offers), local (true ONLY for Knoxville / East Tennessee / Pigeon Forge / Gatlinburg / Sevierville specific deals), area (town for local deals or ""),
+url (the best direct product/deal link chosen ONLY from that post's links list; "" if none fits; never a store homepage).
+Categories: grocery = Kroger, Aldi, Food City, Walmart groceries; bathbody = Bath & Body Works; beauty = makeup, skincare, hair; electronics = tech and gaming; fashion = men's and women's clothes and shoes; food = restaurant and fast-food deals; fun = movies, events, attractions, experiences; free = freebies and samples; everyday = Target, Walmart, Amazon home, tools and everything else.
+KEEP only real, current US deals with a concrete price or % off or a freebie. SKIP: giveaways, sweepstakes, credit cards, bank bonuses, news, recipes, opinion, vague roundups with no single standout deal, expired deals, adult products, alcohol, gambling.
+Never invent prices, codes, dates or links. Today is ${today()}.`;
+
+function postBlock(i, n) {
+  return `#${n} [${i.sourceName}, ${i.date.toISOString().slice(0, 10)}] ${i.title}\n${i.text}\nlinks: ${i.links.map(l => `${l.url} (${l.text})`).join(" | ") || "none"}`;
+}
+const KW = [
+  ["bathbody", /bath ?& ?body|bbw\b|wallflower|3-wick/i], ["grocery", /kroger|aldi|food city|grocery|mega sale|digital coupon|ibotta|publix|harris teeter/i],
+  ["food", /mcdonald|chick-fil-a|taco bell|wendy|sonic|popeyes|burger|pizza|starbucks|dunkin|restaurant|krispy|chipotle|subway|arby/i],
+  ["fun", /movie|ticket|regal|amc|zoo|museum|dollywood|concert|groupon/i], ["beauty", /ulta|sephora|makeup|skincare|lipstick|mascara|cerave|olaplex|perfume|fragrance/i],
+  ["electronics", /airpods|laptop|tv\b|monitor|headphone|ps5|xbox|nintendo|switch|ssd|ipad|iphone|samsung|charger|gaming/i],
+  ["fashion", /men's|women's|boots|parka|nike|adidas|shoes|sneaker|jeans|hoodie|jacket|old navy|gap\b|kohl|levi|under armour|crocs/i], ["free", /\bfree\b/i],
+];
+function byRules(i) {
+  const m = i.title.match(/(?:just|only|for|now|at)\s+\$(\d+(?:\.\d\d)?)/i) || i.title.match(/\$(\d+(?:\.\d\d)?)/);
+  const free = !m && /\bfree\b/i.test(i.title) && !/free (shipping|s&h|ship)/i.test(i.title);
+  if (!m && !free) return null;
+  const cat = free ? "free" : (KW.find(([c, r]) => c !== "free" && r.test(i.title + " " + i.text)) || ["everyday"])[0];
+  const link = i.links.find(l => !isBareHome(l.url));
+  return { store: (link ? domainOf(link.url) : i.sourceName).replace(/\.com$/, "").replace(/^./, c => c.toUpperCase()), storeDomain: link ? domainOf(link.url) : "",
+    category: cat, title: i.title.slice(0, 80), price: free ? 0 : +m[1], priceText: free ? "FREE" : `$${m[1]}`, expires: "", steps: [`Full details: ${i.sourceName}`], combo: false, local: false, url: link ? link.url : "" };
+}
+
+const added = [];
+let aiOk = 0, aiFail = 0;
+for (let b = 0; b < todo.length; b += BATCH) {
+  const batch = todo.slice(b, b + BATCH);
+  let cards = null;
+  try {
+    const out = await ai(SYSTEM, batch.map((i, n) => postBlock(i, n)).join("\n\n"));
+    cards = (out.deals || []).filter(c => Number.isInteger(c.i) && batch[c.i]);
+    aiOk++;
+  } catch (e) { console.log("AI unavailable, using rules:", e.message); aiFail++; }
+  if (!cards) cards = batch.map((i, n) => { const c = byRules(i); return c && { ...c, i: n }; }).filter(Boolean);
+  for (const c of cards) {
+    const post = batch[c.i];
+    if (!CATS.includes(c.category) || !c.title) continue;
+    let url = c.url && post.links.some(l => l.url === cleanUrl(c.url)) ? cleanUrl(c.url) : "";
+    if (!url || isBareHome(url)) url = post.link;
+    const price = typeof c.price === "number" && c.price >= 0 ? Math.round(c.price * 100) / 100 : undefined;
+    const was = typeof c.was === "number" && price !== undefined && c.was > price ? Math.round(c.was * 100) / 100 : undefined;
+    const d = {
+      id: `${slug(c.store || post.sourceName, 14)}-${slug(c.title, 30)}-${today().slice(5).replace("-", "")}`,
+      store: String(c.store || "").slice(0, 40) || post.sourceName, storeDomain: c.storeDomain || domainOf(url),
+      category: c.category, title: String(c.title).slice(0, 90),
+      ...(price !== undefined && { price }), ...(was !== undefined && { was }),
+      ...(was && price !== undefined && { pctOff: Math.round((1 - price / was) * 100) }),
+      priceText: String(c.priceText || "").slice(0, 30) || undefined,
+      expires: /^\d{4}-\d\d-\d\d$/.test(c.expires || "") && c.expires >= today() ? c.expires : "",
+      url, image: post.image || undefined,
+      steps: (Array.isArray(c.steps) ? c.steps : []).map(String).slice(0, 4),
+      combo: !!c.combo, local: !!c.local, ...(c.local && c.area && { area: String(c.area).slice(0, 40) }),
+      status: "verified", verifiedAt: post.date.toISOString(), addedAt: now.toISOString(),
+      source: post.link, sourceName: post.sourceName, got: false, auto: true,
+    };
+    if (data.deals.some(x => x.id === d.id) || added.some(x => x.id === d.id)) continue;
+    const key = (d.store + " " + d.title).toLowerCase().replace(/[^a-z0-9 ]/g, "").split(" ").slice(0, 6).join(" ");
+    if (added.some(x => (x.store + " " + x.title).toLowerCase().replace(/[^a-z0-9 ]/g, "").split(" ").slice(0, 6).join(" ") === key)) continue;
+    added.push(d);
+    if (added.length >= MAX_NEW) break;
+  }
+  if (added.length >= MAX_NEW) break;
+  if (b + BATCH < todo.length) await sleep(5000);
+}
+for (const i of todo) seen.add(i.link);
+
+// ---------- retire old deals ----------
+const t = today(), cutoff = today(-3);
+const age = d => (now - new Date(d.verifiedAt || d.addedAt || 0)) / 864e5;
+let retired = 0;
+const kept = data.deals.filter(d => {
+  if (d.category === "meals") return d.status !== "dead" || age(d) < 10;
+  let drop = false;
+  if (d.expires && d.expires < cutoff) drop = true;            // ended more than 3 days ago
+  else if (d.status === "dead" && age(d) > 3) drop = true;
+  else if (!d.expires && d.auto && age(d) > 7) drop = true;    // robot deals with no end date: 1 week
+  else if (!d.expires && !d.auto && age(d) > 14) drop = true;  // older hand-checked deals: 2 weeks
+  if (drop) retired++;
+  return !drop;
+}).map(d => (d.expires && d.expires < t && d.status !== "dead" && d.category !== "meals") ? { ...d, status: "dead" } : d);
+
+let deals = [...added, ...kept];
+const meals = deals.filter(d => d.category === "meals"), rest = deals.filter(d => d.category !== "meals");
+rest.sort((a, b) => new Date(b.addedAt || 0) - new Date(a.addedAt || 0));
+deals = [...meals, ...rest.slice(0, 900)];
+
+data.deals = deals;
+data.seen = [...seen].slice(-800);
+data.lastScan = now.toISOString();
+data.summary = `${added.length} new, ${retired} expired${aiFail && !aiOk ? " (AI was down, rules used)" : ""}`;
+save(data);
+console.log(`Done: ${data.summary}. ${deals.length} deals in the app.`);
+for (const d of added.slice(0, 10)) console.log(`  + [${d.category}] ${d.store}: ${d.title} ${d.priceText || ""}`);
